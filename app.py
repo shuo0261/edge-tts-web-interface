@@ -1,5 +1,6 @@
 import os
 import re
+import json
 import logging
 import subprocess
 import shlex
@@ -28,6 +29,10 @@ logging.basicConfig(level=logging.DEBUG, stream=log_stream)
 logger = logging.getLogger(__name__)
 
 VOSK_MODEL_PATH = "vosk-model-small-cn-0.22"
+
+DEFAULT_FILE_NAME = "test"
+DEFAULT_VOICE = "xiaoxiao"
+SUPPORTED_OUTPUT_FORMATS = ("mp3", "wav")
 
 voiceMap = {
     "xiaoxiao": "zh-CN-XiaoxiaoNeural",
@@ -186,20 +191,8 @@ def ensure_ffmpeg():
             logger.error("FFmpeg 安装失败，请手动安装")
             sys.exit(1)
 
-def generate_srt(text, audio_file, file_name):
-    srt_path = os.path.join(app.config['TTS_FOLDER'], f"{file_name}.srt")
-    lines = text.split('\n')
-    duration = 5
-    with open(srt_path, 'w', encoding='utf-8') as f:
-        for i, line in enumerate(lines, 1):
-            if line.strip():
-                start_time = f"00:00:{(i-1)*2:02d},000"
-                end_time = f"00:00:{i*2:02d},000"
-                f.write(f"{i}\n{start_time} --> {end_time}\n{line.strip()}\n\n")
-    return srt_path
-
 def convert_audio_format(input_file, output_format):
-    output_file = input_file.replace('.mp3', f'.{output_format}')
+    output_file = os.path.splitext(input_file)[0] + f".{output_format}"
     command = [get_ffmpeg_command(), "-i", input_file, "-y", output_file]
     try:
         subprocess.run(command, check=True, capture_output=True, text=True)
@@ -212,7 +205,7 @@ def convert_audio_format(input_file, output_format):
         logger.error(f"Audio conversion failed: {e.stderr or e}")
         return None
 
-def createAudio(text, file_path, voiceId, rate=None, pitch=None, volume=None, ssml=None, output_format="mp3"):
+def createAudio(text, file_path, voiceId, rate=None, pitch=None, volume=None, ssml=None, output_format="mp3", subtitle_path=None):
     voice = getVoiceById(voiceId)
     if not voice:
         logger.error("Invalid voice ID")
@@ -225,14 +218,18 @@ def createAudio(text, file_path, voiceId, rate=None, pitch=None, volume=None, ss
     command = [sys.executable, "-m", "edge_tts", "--voice", voice]
     new_text = remove_html(ssml if ssml else text)
     command.extend(["--text", new_text])
+    # 使用 "--rate=+10%" 形式，避免以 "-" 开头的负值被当成命令行选项
     if rate:
-        command.extend(["--rate", str(rate)])
+        command.append(f"--rate={rate}")
     if pitch:
-        command.extend(["--pitch", str(pitch)])
+        command.append(f"--pitch={pitch}")
     if volume:
-        command.extend(["--volume", str(volume)])
-    temp_file = file_path if output_format == "mp3" else file_path.replace(f".{output_format}", ".mp3")
+        command.append(f"--volume={volume}")
+    temp_file = os.path.splitext(file_path)[0] + ".mp3"
     command.extend(["--write-media", temp_file])
+    if subtitle_path:
+        # edge-tts 根据语音合成返回的时间边界生成 SRT，时间轴与音频实际对齐
+        command.extend(["--write-subtitles", subtitle_path])
     logger.debug(f"Running command: {' '.join(map(shlex.quote, command))}")
 
     try:
@@ -242,29 +239,79 @@ def createAudio(text, file_path, voiceId, rate=None, pitch=None, volume=None, ss
         if result.stderr:
             logger.debug(result.stderr)
 
-        if is_valid_audio_file(temp_file):
-            logger.debug(f"File created successfully: {temp_file}")
-            if output_format != "mp3":
-                final_file = convert_audio_format(temp_file, output_format)
-                if final_file:
-                    os.remove(temp_file)
-                    return "success", final_file, ""
-                delete_file_if_exists(temp_file)
-                return "error", None, "音频格式转换失败"
-            return "success", temp_file, ""
-        else:
+        if not is_valid_audio_file(temp_file):
             delete_file_if_exists(temp_file)
+            delete_file_if_exists(subtitle_path)
             logger.error(f"File not created or invalid: {temp_file}")
             return "error", None, "语音文件生成失败，未得到有效音频"
+
+        logger.debug(f"File created successfully: {temp_file}")
+        if subtitle_path and not os.path.exists(subtitle_path):
+            logger.warning("字幕文件未生成")
+
+        if output_format != "mp3":
+            final_file = convert_audio_format(temp_file, output_format)
+            delete_file_if_exists(temp_file)
+            if not final_file:
+                delete_file_if_exists(subtitle_path)
+                return "error", None, "音频格式转换失败"
+            return "success", final_file, ""
+        return "success", temp_file, ""
     except subprocess.CalledProcessError as e:
         delete_file_if_exists(temp_file)
+        delete_file_if_exists(subtitle_path)
         error_output = e.stderr or e.stdout or str(e)
         logger.error(f"Command failed with exit code {e.returncode}: {error_output}")
         return "error", None, f"语音生成失败：{error_output.strip()}"
     except Exception as e:
         delete_file_if_exists(temp_file)
+        delete_file_if_exists(subtitle_path)
         logger.error(f"An unexpected error occurred: {str(e)}")
         return "error", None, f"语音生成异常：{str(e)}"
+
+def parse_bool(value):
+    if isinstance(value, bool):
+        return value
+    if value is None:
+        return False
+    return str(value).strip().lower() in ("1", "true", "yes", "on")
+
+def process_tts_request(params):
+    """校验参数并生成语音，返回 (响应数据, HTTP 状态码)。网页表单和 /api/tts 共用。"""
+    text = params.get('text') or ''
+    ssml = params.get('ssml') or ''
+    voice = params.get('voice') or DEFAULT_VOICE
+    rate = (params.get('rate') or '').strip() or None
+    pitch = (params.get('pitch') or '').strip() or None
+    volume = (params.get('volume') or '').strip() or None
+    output_format = (params.get('output_format') or 'mp3').strip().lower()
+    generate_subtitles = parse_bool(params.get('generate_subtitles'))
+    file_name = normalize_file_name(params.get('file_name'), DEFAULT_FILE_NAME)
+
+    if output_format not in SUPPORTED_OUTPUT_FORMATS:
+        message = f"不支持的输出格式：{output_format}（仅支持 {', '.join(SUPPORTED_OUTPUT_FORMATS)}）"
+        return {"result": "error", "message": message}, 400
+
+    if not text.strip() and not ssml.strip():
+        return {"result": "error", "message": "请输入要转换的文字"}, 400
+
+    file_path = os.path.join(app.config['TTS_FOLDER'], f"{file_name}.{output_format}")
+    srt_path = os.path.join(app.config['TTS_FOLDER'], f"{file_name}.srt") if generate_subtitles else None
+
+    result, final_file, message = createAudio(
+        text, file_path, voice, rate, pitch, volume, ssml, output_format, subtitle_path=srt_path
+    )
+    if result != "success":
+        return {"result": "error", "message": message}, 500
+
+    response_data = {
+        "result": "success",
+        "message": "",
+        "file_url": url_for('download_file', filename=os.path.basename(final_file), _external=True),
+    }
+    if srt_path and os.path.exists(srt_path):
+        response_data["srt_url"] = url_for('download_file', filename=os.path.basename(srt_path), _external=True)
+    return response_data, 200
 
 def speech_to_text(audio_file):
     if not os.path.exists(VOSK_MODEL_PATH):
@@ -278,7 +325,7 @@ def speech_to_text(audio_file):
         if wf.getnchannels() != 1 or wf.getsampwidth() != 2 or wf.getframerate() != 16000:
             logger.error("音频格式必须为单声道 16kHz WAV")
             return "音频格式错误"
-        
+
         transcription = ""
         while True:
             data = wf.readframes(4000)
@@ -286,115 +333,87 @@ def speech_to_text(audio_file):
                 break
             if rec.AcceptWaveform(data):
                 result = rec.Result()
-                transcription += eval(result).get("text", "") + " "
+                transcription += json.loads(result).get("text", "") + " "
             else:
                 partial = rec.PartialResult()
                 logger.debug(f"部分结果: {partial}")
-        
+
         final_result = rec.FinalResult()
-        transcription += eval(final_result).get("text", "")
+        transcription += json.loads(final_result).get("text", "")
         return transcription.strip()
 
 @app.route('/', methods=['GET', 'POST'])
 def index():
     if request.method == 'POST':
         reset_logs()
-        text = request.form.get('text', '')
-        file_name = request.form.get('file_name', '')
-        voice = request.form['voice']
-        rate = request.form.get('rate')
-        pitch = request.form.get('pitch')
-        volume = request.form.get('volume')
-        ssml = request.form.get('ssml')
-        output_format = request.form.get('output_format', 'mp3')
-        generate_subtitles = 'generate_subtitles' in request.form
+        params = request.form.to_dict()
+        params['generate_subtitles'] = 'generate_subtitles' in request.form
 
-        file_name = normalize_file_name(file_name, "test")
-        file_path = os.path.join(app.config['TTS_FOLDER'], f"{file_name}.{output_format}")
+        text_file = request.files.get('text_file')
+        if text_file and text_file.filename.lower().endswith('.txt'):
+            params['text'] = text_file.read().decode('utf-8')
 
-        if 'text_file' in request.files:
-            file = request.files['text_file']
-            if file and file.filename.endswith('.txt'):
-                text = file.read().decode('utf-8')
-
-        if not (text or "").strip() and not (ssml or "").strip():
-            return jsonify({"result": "error", "message": "请输入要转换的文字", "console": "请输入要转换的文字"}), 400
-
-        result, final_file, message = createAudio(text, file_path, voice, rate, pitch, volume, ssml, output_format)
-        log_stream.seek(0)
-        logs = log_stream.read()
-
-        base_url = request.host_url.rstrip('/')
-        response_data = {"result": result, "console": logs, "message": message}
-
-        if result == "success":
-            file_url = f"{base_url}{url_for('download_file', filename=os.path.basename(final_file))}"
-            response_data["file_url"] = file_url
-            if generate_subtitles:
-                srt_path = generate_srt(text, final_file, file_name)
-                srt_url = f"{base_url}{url_for('download_file', filename=f'{file_name}.srt')}"
-                response_data["srt_url"] = srt_url
-
-        status_code = 200 if result == "success" else 500
+        response_data, status_code = process_tts_request(params)
+        response_data["console"] = log_stream.getvalue() or response_data.get("message", "")
         return jsonify(response_data), status_code
 
     return render_template('index.html', voiceChoices=voiceChoices)
 
 @app.route('/api/tts', methods=['POST'])
 def tts():
-    data = request.get_json()
-    text = data.get('text', '')
-    file_name = data.get('file_name', '')
-    voice = data.get('voice', 'xiaoxiao')
-    output_format = data.get('output_format', 'mp3')
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"result": "error", "message": "请求体必须是 JSON 对象"}), 400
 
-    file_name = normalize_file_name(file_name, "test")
-    file_path = os.path.join(app.config['TTS_FOLDER'], f"{file_name}.{output_format}")
-    result, final_file, message = createAudio(text, file_path, voice)
-    
-    if result == "success":
-        file_url = url_for('download_file', filename=os.path.basename(final_file), _external=True)
-        return jsonify({"result": "success", "file_url": file_url})
-    else:
-        return jsonify({"result": "error", "message": message}), 500
+    reset_logs()
+    response_data, status_code = process_tts_request(data)
+    return jsonify(response_data), status_code
 
 @app.route('/stt', methods=['POST'])
 def stt():
     if 'audio_file' not in request.files:
         return jsonify({"result": "error", "message": "未上传音频文件"}), 400
-    
+
     audio_file = request.files['audio_file']
     if audio_file.filename == '':
         return jsonify({"result": "error", "message": "文件名为空"}), 400
-    
-    original_filename = secure_filename(audio_file.filename)
-    base_name = os.path.splitext(original_filename)[0] if os.path.splitext(original_filename)[1] else original_filename
+
+    reset_logs()
+    original_filename = secure_filename(audio_file.filename) or "upload"
+    base_name = os.path.splitext(original_filename)[0] or "upload"
     audio_path = os.path.join(app.config['UPLOAD_FOLDER'], original_filename)
-    audio_file.save(audio_path)
+    wav_path = None
 
-    # 如果音频不是 WAV 格式，转换为 WAV
-    if not original_filename.lower().endswith('.wav'):
-        wav_path = os.path.join(app.config['UPLOAD_FOLDER'], f"{base_name}_converted.wav")
+    try:
+        audio_file.save(audio_path)
+
+        # 如果音频不是 WAV 格式，转换为单声道 16kHz WAV
+        if not original_filename.lower().endswith('.wav'):
+            wav_path = os.path.join(app.config['UPLOAD_FOLDER'], f"{base_name}_converted.wav")
+            try:
+                subprocess.run([get_ffmpeg_command(), "-i", audio_path, "-ac", "1", "-ar", "16000", wav_path, "-y"], check=True, capture_output=True, text=True)
+            except subprocess.CalledProcessError as e:
+                logger.error(f"FFmpeg 转换失败: {e.stderr}")
+                return jsonify({"result": "error", "message": "音频转换失败", "console": log_stream.getvalue()}), 500
+
         try:
-            subprocess.run([get_ffmpeg_command(), "-i", audio_path, "-ac", "1", "-ar", "16000", wav_path, "-y"], check=True, capture_output=True, text=True)
-            os.remove(audio_path)
-            audio_path = wav_path
-        except subprocess.CalledProcessError as e:
-            logger.error(f"FFmpeg 转换失败: {e.stderr}")
-            return jsonify({"result": "error", "message": "音频转换失败", "console": log_stream.getvalue()}), 500
+            transcription = speech_to_text(wav_path or audio_path)
+        except Exception as e:
+            logger.error(f"语音识别失败: {e}")
+            return jsonify({"result": "error", "message": f"语音识别失败：{e}", "console": log_stream.getvalue()}), 500
 
-    transcription = speech_to_text(audio_path)
-    log_stream.seek(0)
-    logs = log_stream.read()
+        logs = log_stream.getvalue()
+        if transcription.startswith("模型未找到") or transcription.startswith("音频格式错误"):
+            return jsonify({"result": "error", "message": transcription, "console": logs}), 400
 
-    if transcription.startswith("模型未找到") or transcription.startswith("音频格式错误"):
-        return jsonify({"result": "error", "message": transcription, "console": logs}), 400
-    
-    # 清理临时文件
-    if os.path.exists(audio_path):
-        os.remove(audio_path)
-
-    return jsonify({"result": "success", "transcription": transcription, "console": logs})
+        return jsonify({"result": "success", "transcription": transcription, "console": logs})
+    finally:
+        # 无论成功还是提前返回，都清理上传和转换产生的临时文件
+        for path in (audio_path, wav_path):
+            try:
+                delete_file_if_exists(path)
+            except OSError as e:
+                logger.warning(f"临时文件清理失败 {path}: {e}")
 
 @app.route('/download/<filename>')
 def download_file(filename):

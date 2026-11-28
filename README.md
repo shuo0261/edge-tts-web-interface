@@ -102,15 +102,21 @@
   ```
 - **参数说明**：
   - `text`（必需）：要转换的文本
-  - `file_name`（可选）：输出文件名（默认 `output`）
+  - `file_name`（可选）：输出文件名，不含扩展名（默认 `test`）
   - `voice`（可选）：语音类型（默认 `xiaoxiao`，见下方支持的语音列表）
-  - `output_format`（可选）：输出音频格式（默认 `mp3`）
+  - `output_format`（可选）：输出音频格式，`mp3` 或 `wav`（默认 `mp3`）
+  - `rate`（可选）：语速，如 `+10%`、`-20%`
+  - `pitch`（可选）：音调，如 `+5Hz`、`-10Hz`
+  - `volume`（可选）：音量，如 `+20%`、`-10%`
+  - `ssml`（可选）：SSML 文本，提供时优先于 `text`（标签会被去除，仅保留文字）
+  - `generate_subtitles`（可选）：是否同时生成 SRT 字幕，`true` / `false`（默认 `false`），字幕时间轴与音频实际对齐
 - **返回格式**：
   - 成功：
     ```json
     {
         "result": "success",
-        "file_url": "http://localhost:2024/download/test.mp3"
+        "file_url": "http://localhost:2024/download/test.mp3",
+        "srt_url": "http://localhost:2024/download/test.srt"
     }
     ```
   - 失败：

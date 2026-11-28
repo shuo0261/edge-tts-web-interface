@@ -102,15 +102,21 @@ This is a Flask-based web application that uses Microsoft Edge's Text-to-Speech 
   ```
 - **Parameter Explanation**:
   - `text` (Required): The text to be converted
-  - `file_name` (Optional): The output file name (default is `output`)
+  - `file_name` (Optional): The output file name without extension (default is `test`)
   - `voice` (Optional): The type of voice (default is `xiaoxiao`, see the supported voices list below)
-  - `output_format` (Optional): The output audio format (default is `mp3`)
+  - `output_format` (Optional): The output audio format, `mp3` or `wav` (default is `mp3`)
+  - `rate` (Optional): Speech rate, e.g. `+10%`, `-20%`
+  - `pitch` (Optional): Pitch, e.g. `+5Hz`, `-10Hz`
+  - `volume` (Optional): Volume, e.g. `+20%`, `-10%`
+  - `ssml` (Optional): SSML text; takes precedence over `text` (tags are stripped, only the text is kept)
+  - `generate_subtitles` (Optional): Whether to also generate SRT subtitles, `true` / `false` (default is `false`); timings are aligned with the actual audio
 - **Return Format**:
   - Success:
     ```json
     {
         "result": "success",
-        "file_url": "http://localhost:2024/download/test.mp3"
+        "file_url": "http://localhost:2024/download/test.mp3",
+        "srt_url": "http://localhost:2024/download/test.srt"
     }
     ```
   - Failure:

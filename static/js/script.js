@@ -138,13 +138,13 @@ function enableDarkMode() {
     document.body.classList.add('dark-mode');
     localStorage.setItem('theme', 'dark-mode');
     document.getElementById('sun-display').style.display = 'none';
-    document.getElementById('moon-display').style.display = 'inline';
+    document.getElementById('moon-display').style.display = 'inline-block';
 }
 
 function disableDarkMode() {
     document.body.classList.remove('dark-mode');
     localStorage.setItem('theme', 'light-mode');
-    document.getElementById('sun-display').style.display = 'inline';
+    document.getElementById('sun-display').style.display = 'inline-block';
     document.getElementById('moon-display').style.display = 'none';
 }
 
@@ -191,6 +191,8 @@ document.addEventListener('DOMContentLoaded', function () {
 function showConsole(message) {
     const consoleDiv = document.getElementById('console');
     new bootstrap.Collapse(document.getElementById('console-section'), { toggle: false }).show();
+    const consoleToggle = document.querySelector('.console-toggle');
+    if (consoleToggle) consoleToggle.setAttribute('aria-expanded', 'true');
     consoleDiv.innerText = message;
     return consoleDiv;
 }
