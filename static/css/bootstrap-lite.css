@@ -97,6 +97,10 @@ textarea {
     justify-content: space-between !important;
 }
 
+.justify-content-end {
+    justify-content: flex-end !important;
+}
+
 .text-center {
     text-align: center !important;
 }
@@ -156,6 +160,14 @@ textarea {
 
 .mt-1 {
     margin-top: 0.25rem !important;
+}
+
+.mt-2 {
+    margin-top: 0.5rem !important;
+}
+
+.mt-3 {
+    margin-top: 1rem !important;
 }
 
 .mt-4 {

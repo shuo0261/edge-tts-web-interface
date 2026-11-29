@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title data-i18n="metaTitle">文字转语音 & 语音转文字工具</title>
     <link rel="shortcut icon" type="image/x-icon" href="../static/favicon.ico">
-    <link href="./static/css/bootstrap-lite.css?v=20261128" rel="stylesheet">
-    <link href="./static/css/icons.css?v=20261128" rel="stylesheet">
-    <link href="./static/css/script.css?v=20261128" rel="stylesheet">
+    <link href="./static/css/bootstrap-lite.css?v=20261129c" rel="stylesheet">
+    <link href="./static/css/icons.css?v=20261129c" rel="stylesheet">
+    <link href="./static/css/script.css?v=20261129c" rel="stylesheet">
 </head>
-<body>
+<body data-max-chars="{{ max_tts_chars }}" data-max-upload-mb="{{ max_upload_mb }}">
     <nav class="navbar navbar-expand fixed-top app-nav">
         <div class="container">
             <a class="navbar-brand" href="#">MOML Voice</a>
@@ -31,9 +31,9 @@
         <div class="container py-4 py-lg-5">
             <div class="app-shell mx-auto">
                 <section class="intro-panel mb-4">
-                    <p class="eyebrow mb-2" data-i18n="eyebrow">本地语音工作台</p>
+                    <p class="eyebrow mb-2" data-i18n="eyebrow">免费在线语音工作台</p>
                     <h1 class="page-title mb-1" data-i18n="title">语音与文字转换工具</h1>
-                    <p class="page-subtitle mb-0" data-i18n="subtitle">输入文字生成语音，也可以上传音频转写文本。</p>
+                    <p class="page-subtitle mb-0" data-i18n="subtitle">输入文字生成语音（支持多角色与停顿），也可以上传或录音转写文本。</p>
                 </section>
 
                 <section class="main-card">
@@ -60,25 +60,47 @@
                                         <div class="d-flex justify-content-between align-items-center gap-3 mb-2">
                                             <label for="text" class="form-label field-label mb-0" data-i18n="labelInput">输入文本</label>
                                             <label for="text_file" class="btn btn-outline btn-sm">
-                                                <i class="fas fa-upload me-1"></i><span data-i18n="uploadTxt">上传 TXT</span>
+                                                <i class="fas fa-upload me-1"></i><span data-i18n="uploadTxt">导入 TXT</span>
                                             </label>
                                             <input type="file" name="text_file" id="text_file" class="d-none" accept=".txt">
                                         </div>
-                                        <textarea name="text" id="text" class="form-control form-control-lg" rows="7" data-i18n-placeholder="textPlaceholder" placeholder="请输入要合成的内容..."></textarea>
+                                        <textarea name="text" id="text" class="form-control form-control-lg" rows="7" data-i18n-placeholder="textPlaceholder" placeholder="请输入要合成的内容... 支持 [停顿1s] 或多角色 [晓晓] 你好"></textarea>
+                                        <div class="text-meta-bar" id="text-meta-bar">
+                                            <span id="char-count">0 / {{ max_tts_chars }} · ~00:00</span>
+                                            <div class="quick-tag-group">
+                                                <button type="button" class="chip-btn" onclick="insertQuickTag('[停顿1s]')" data-i18n="tagPause">+ 停顿1s</button>
+                                                <button type="button" class="chip-btn" onclick="insertDialogueSample()" data-i18n="tagDialogue">多角色示例</button>
+                                            </div>
+                                        </div>
                                     </div>
 
                                     <div class="row g-3 mb-4">
-                                        <div class="col-12 col-md-6">
+                                        <div class="col-12 col-md-5">
                                             <label for="file_name" class="form-label field-label" data-i18n="labelFilename">文件名</label>
                                             <input type="text" name="file_name" id="file_name" class="form-control" placeholder="test">
                                         </div>
-                                        <div class="col-12 col-md-6">
+                                        <div class="col-12 col-md-7">
                                             <label for="voice" class="form-label field-label" data-i18n="labelVoice">选择语音</label>
-                                            <select name="voice" id="voice" class="form-select" required>
-                                                {% for voice_id, voice_name in voiceChoices.items() %}
-                                                <option value="{{ voice_id }}" data-label-zh="{{ voice_name.zh }}" data-label-en="{{ voice_name.en }}">{{ voice_name.zh }}</option>
-                                                {% endfor %}
-                                            </select>
+                                            <div class="voice-filter-row">
+                                                <select id="voice-locale-filter" class="form-select" aria-label="Language filter">
+                                                    <option value="featured" data-i18n="filterFeatured">精选常用</option>
+                                                    <option value="zh" data-i18n="filterZh">中文</option>
+                                                    <option value="en" data-i18n="filterEn">English</option>
+                                                    <option value="ja" data-i18n="filterJa">日本語</option>
+                                                    <option value="all" data-i18n="filterAll">全部音色</option>
+                                                </select>
+                                                <input type="text" id="voice-search" class="form-control" data-i18n-placeholder="voiceSearchPlaceholder" placeholder="搜索音色...">
+                                            </div>
+                                            <div class="voice-select-row">
+                                                <select name="voice" id="voice" class="form-select" required>
+                                                    {% for voice_id, voice_name in voiceChoices.items() %}
+                                                    <option value="{{ voice_id }}" data-label-zh="{{ voice_name.zh }}" data-label-en="{{ voice_name.en }}">{{ voice_name.zh }}</option>
+                                                    {% endfor %}
+                                                </select>
+                                                <button type="button" class="btn btn-outline btn-sample" id="btn-voice-sample" onclick="previewSelectedVoice()" data-i18n-title="btnSampleVoice">
+                                                    <i class="fas fa-volume-up me-1"></i><span data-i18n="btnSampleVoice">试听</span>
+                                                </button>
+                                            </div>
                                         </div>
                                     </div>
 
@@ -86,27 +108,40 @@
                                         <div class="accordion-item">
                                             <h2 class="accordion-header">
                                                 <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseAdvanced">
-                                                    <span data-i18n="labelAdvanced">高级参数</span>
+                                                    <span data-i18n="labelAdvanced">高级参数（语速 / 音调 / 音量）</span>
                                                 </button>
                                             </h2>
                                             <div id="collapseAdvanced" class="accordion-collapse collapse" data-bs-parent="#accordionSettings">
                                                 <div class="accordion-body">
                                                     <div class="row g-3 mt-1">
                                                         <div class="col-12 col-sm-4">
-                                                            <label for="rateLabelif" class="form-label field-label small" data-i18n="labelRate">语速</label>
-                                                            <input type="text" name="rate" id="rateLabelif" class="form-control form-control-sm" placeholder="+0%">
+                                                            <div class="slider-header">
+                                                                <label for="rate-range" class="form-label field-label small mb-0" data-i18n="labelRate">语速</label>
+                                                                <span class="slider-val" id="rate-val">+0%</span>
+                                                            </div>
+                                                            <input type="range" id="rate-range" class="form-range" min="-50" max="100" step="5" value="0">
+                                                            <input type="hidden" name="rate" id="rateLabelif" value="+0%">
                                                         </div>
                                                         <div class="col-12 col-sm-4">
-                                                            <label for="pitch" class="form-label field-label small" data-i18n="labelPitch">音调</label>
-                                                            <input type="text" name="pitch" id="pitch" class="form-control form-control-sm" placeholder="+0Hz">
+                                                            <div class="slider-header">
+                                                                <label for="pitch-range" class="form-label field-label small mb-0" data-i18n="labelPitch">音调</label>
+                                                                <span class="slider-val" id="pitch-val">+0Hz</span>
+                                                            </div>
+                                                            <input type="range" id="pitch-range" class="form-range" min="-50" max="50" step="5" value="0">
+                                                            <input type="hidden" name="pitch" id="pitch" value="+0Hz">
                                                         </div>
                                                         <div class="col-12 col-sm-4">
-                                                            <label for="volume" class="form-label field-label small" data-i18n="labelVolume">音量</label>
-                                                            <input type="text" name="volume" id="volume" class="form-control form-control-sm" placeholder="+0%">
+                                                            <div class="slider-header">
+                                                                <label for="volume-range" class="form-label field-label small mb-0" data-i18n="labelVolume">音量</label>
+                                                                <span class="slider-val" id="volume-val">+0%</span>
+                                                            </div>
+                                                            <input type="range" id="volume-range" class="form-range" min="-50" max="50" step="5" value="0">
+                                                            <input type="hidden" name="volume" id="volume" value="+0%">
                                                         </div>
-                                                        <div class="col-12">
-                                                            <label for="ssml" class="form-label field-label small">SSML</label>
-                                                            <textarea name="ssml" id="ssml" class="form-control form-control-sm" rows="2" placeholder="<speak>...</speak>"></textarea>
+                                                        <div class="col-12 d-flex justify-content-end">
+                                                            <button type="button" class="btn btn-outline btn-sm" onclick="resetProsodySliders()">
+                                                                <i class="fas fa-undo me-1"></i><span data-i18n="btnResetParams">恢复默认</span>
+                                                            </button>
                                                         </div>
                                                     </div>
                                                 </div>
@@ -127,19 +162,19 @@
                                         </div>
                                         <div class="form-check form-switch m-0">
                                             <input class="form-check-input" type="checkbox" name="generate_subtitles" id="generate_subtitles">
-                                            <label class="form-check-label" for="generate_subtitles" data-i18n="labelSubtitle">生成字幕</label>
+                                            <label class="form-check-label" for="generate_subtitles" data-i18n="labelSubtitle">生成同步字幕 (SRT)</label>
                                         </div>
                                     </div>
 
                                     <div class="row g-2">
                                         <div class="col-12 col-md-8">
-                                            <button type="submit" class="btn btn-primary w-100 btn-generate">
+                                            <button type="submit" id="btn-generate" class="btn btn-primary w-100 btn-generate">
                                                 <span data-i18n="btnGenerate">生成语音</span>
                                             </button>
                                         </div>
                                         <div class="col-12 col-md-4">
                                             <button type="button" class="btn btn-outline w-100 btn-preview" onclick="playCurrentAudio()">
-                                                <span data-i18n="btnPreview">预览</span>
+                                                <span data-i18n="btnPreview">重播</span>
                                             </button>
                                         </div>
                                     </div>
@@ -166,17 +201,40 @@
                                         <span id="audio-duration">00:00</span>
                                     </div>
                                     <audio controls id="audio-output" class="w-100 custom-audio"></audio>
+                                    <div id="subtitle-sync-box" class="subtitle-sync-box" style="display: none;"></div>
+                                </div>
+
+                                <div class="mt-4">
+                                    <button class="console-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#history-section" aria-expanded="false">
+                                        <span><i class="fas fa-history me-1"></i><span data-i18n="labelHistory">本地历史记录</span></span>
+                                        <i class="fas fa-chevron-down"></i>
+                                    </button>
+                                    <div id="history-section" class="collapse">
+                                        <div class="history-panel">
+                                            <div id="history-list" class="history-list"></div>
+                                            <div class="d-flex justify-content-end mt-2">
+                                                <button type="button" class="btn btn-outline btn-sm" onclick="clearLocalHistory()" data-i18n="btnClearHistory">清空历史</button>
+                                            </div>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
 
                             <div class="tab-pane fade" id="pills-stt" role="tabpanel">
+                                <div class="record-bar">
+                                    <span class="record-status" id="record-status" data-i18n="recordIdle">可使用麦克风直接录音转写</span>
+                                    <button type="button" class="btn btn-outline btn-sm" id="btn-record" onclick="toggleMicRecording()">
+                                        <i class="fas fa-microphone me-1" id="record-icon"></i><span id="record-btn-text" data-i18n="btnRecord">开始录音</span>
+                                    </button>
+                                </div>
+
                                 <form id="stt-form" method="POST" enctype="multipart/form-data" onsubmit="submitSTT(event)">
                                     <div class="upload-area mb-4 text-center position-relative" id="drop-zone">
                                         <i class="fas fa-cloud-upload-alt upload-icon"></i>
                                         <p class="mb-1 fw-bold" data-i18n="labelUploadTip">点击或拖拽上传音频</p>
-                                        <p class="support-text mb-3" data-i18n="supportAudio">支持 WAV、MP3</p>
+                                        <p class="support-text mb-3" data-i18n="supportAudio">支持 WAV、MP3、M4A、OGG、WEBM、FLAC（≤ {{ max_upload_mb }}MB）</p>
 
-                                        <input type="file" name="audio_file" id="audio_file" class="position-absolute top-0 start-0 w-100 h-100 opacity-0" style="cursor: pointer;" accept=".wav,.mp3" required>
+                                        <input type="file" name="audio_file" id="audio_file" class="position-absolute top-0 start-0 w-100 h-100 opacity-0" style="cursor: pointer;" accept=".wav,.mp3,.m4a,.ogg,.webm,.flac">
 
                                         <div id="file-info" class="file-chip d-none mx-auto">
                                             <i class="fas fa-file-audio me-2"></i><span id="stt-filename">filename.mp3</span>
@@ -185,7 +243,7 @@
                                     </div>
 
                                     <div class="d-grid gap-2">
-                                        <button type="submit" class="btn btn-primary btn-convert">
+                                        <button type="submit" id="btn-convert" class="btn btn-primary btn-convert">
                                             <span data-i18n="btnConvert">开始转换</span>
                                         </button>
                                         <button type="button" class="btn btn-outline btn-clear" onclick="clearSTTForm()" data-i18n="btnClear">清空重置</button>
@@ -193,9 +251,22 @@
                                 </form>
 
                                 <div id="stt-result" class="mt-4" style="display: none;">
-                                    <h6 class="section-title mb-2" data-i18n="labelResult">转换结果</h6>
-                                    <textarea class="form-control mb-3" id="stt-output" rows="6" readonly></textarea>
-                                    <a href="#" id="stt-download-link" class="btn btn-outline btn-sm w-100"><i class="fas fa-download me-2"></i><span data-i18n="saveText">下载文字</span></a>
+                                    <h6 class="section-title mb-2" data-i18n="labelResult">转换结果（可直接编辑）</h6>
+                                    <textarea class="form-control mb-3" id="stt-output" rows="6"></textarea>
+                                    <div class="stt-actions">
+                                        <button type="button" class="btn btn-outline btn-sm" id="btn-copy-stt" onclick="copySTTText()">
+                                            <i class="fas fa-copy me-1"></i><span data-i18n="btnCopy">复制文本</span>
+                                        </button>
+                                        <a href="#" id="stt-download-link" class="btn btn-outline btn-sm">
+                                            <i class="fas fa-download me-1"></i><span data-i18n="saveText">下载 TXT</span>
+                                        </a>
+                                        <a href="#" id="stt-srt-download-link" class="btn btn-outline btn-sm" style="display: none;">
+                                            <i class="fas fa-file-alt me-1"></i><span data-i18n="saveSrt">下载 SRT</span>
+                                        </a>
+                                        <button type="button" class="btn btn-primary btn-sm" onclick="sendSTTToTTS()">
+                                            <i class="fas fa-arrow-right me-1"></i><span data-i18n="btnSendToTTS">发送到配音</span>
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -209,19 +280,21 @@
                     </button>
                     <div id="console-section" class="collapse">
                         <div class="console-card">
-                            <div id="console">[System] Ready...</div>
+                            <div id="console">[系统] 已就绪...</div>
                         </div>
                     </div>
                 </section>
 
                 <footer class="text-center mt-5 mb-3 footer-text">
-                    <p class="mb-0">© 2025 MOML Voice Tool · Powered by xAI</p>
+                    <p class="mb-0">© 2026 <a href="https://github.com/shuo0261/edge-tts-web-interface" target="_blank" rel="noopener noreferrer" class="footer-link">MOML Voice Tool · Free Edge TTS &amp; Vosk STT</a></p>
                 </footer>
             </div>
         </div>
     </main>
 
-    <script src="./static/js/bootstrap-lite.js?v=20261128"></script>
-    <script src="./static/js/script.js?v=20261128"></script>
+    <audio id="voice-sample-audio" class="d-none"></audio>
+
+    <script src="./static/js/bootstrap-lite.js?v=20261129c"></script>
+    <script src="./static/js/script.js?v=20261129c"></script>
 </body>
 </html>

@@ -2,3 +2,4 @@ Flask>=3.0.0
 edge-tts>=7.3.1
 requests>=2.28.0
 vosk>=0.3.45
+gunicorn>=21.2.0

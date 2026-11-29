@@ -1,209 +1,221 @@
-# Edge TTS Web Interface
+# Edge TTS Web Interface (MOML Voice)
 
 **[中文](README.md)** | **[English](README.en.md)**
 
 ---
 
-This is a Flask-based web application that uses Microsoft Edge's Text-to-Speech (TTS) engine to generate audio files and also supports Speech-to-Text (STT) functionality.
+A free, open-source, self-hosted Flask web workspace combining Microsoft Edge Text-to-Speech (TTS) and offline Vosk Speech-to-Text (STT). Engineered specifically to run reliably on low-resource **2 vCPU / 2 GB RAM (2H2G)** servers with zero external CDN dependencies.
 
 ## Features
 
 - **Text-to-Speech (TTS)**:
-  - Convert text into speech
-  - Support for multiple languages (Chinese [including Mandarin, Cantonese, and Taiwanese], English, Japanese, Spanish, etc.)
-  - Support for customizing speech parameters (such as speaking rate, pitch, volume)
-  - Support for SSML input
-  - Generated audio supports multiple formats (MP3 by default, can be converted to WAV, etc.)
-  - Option to generate subtitle files (in SRT format)
-  - Real-time log display
-  - Audio files support preview, online playback, and download
-  - Automatically clean up old files, only keeping the latest generated audio and subtitles
-  - Support generating audio through the API interface (`/api/tts`)
+  - Calls `edge-tts` directly via its async Python API (no subprocess overhead); ships with 17 curated built-in voices and dynamically refreshes **300+ free Edge Neural voices** in the background with language filtering, search, and voice sample preview
+  - **Multi-speaker dialogue & custom pauses** (e.g. `[xiaoxiao] Hello [pause:1s]` / `[yunxi] Welcome`), stitched losslessly with FFmpeg stream copy (`-c copy`) at near-zero CPU cost
+  - Visual sliders for rate, pitch, and volume with saved preferences and browser-local history (zero server storage used)
+  - Import `.txt` directly into the editor with live character count and duration estimate
+  - Output MP3 or WAV with optional **synchronized highlighting SRT subtitle preview** directly under the player
+  - Includes `/api/tts` and an **OpenAI-compatible `/v1/audio/speech`** endpoint (with optional `API_TOKEN` auth)
 
 - **Speech-to-Text (STT)**:
-  - Support uploading audio files and converting them into text (based on the Vosk model)
-  - Requires the audio to be in mono 16kHz WAV format (non-WAV files will be automatically converted)
+  - Upload WAV, MP3, M4A, OGG, WEBM, or FLAC audio, or **record directly from your browser microphone** (requires HTTPS on public domains)
+  - Global singleton Vosk model with concurrency semaphore to prevent OOM on 2H2G servers
+  - Word-level timestamp SRT export, editable output, one-click copy, TXT/SRT download, and **one-click Send to TTS**
 
-- **Interface Features**:
-  - Support for switching between Chinese and English
-  - Support for dark mode
+- **2H2G Web Deployment & Hardening**:
+  - Multi-user UUID file isolation with background TTL cleanup (default 30 min)
+  - Built-in per-IP rate limiting, max text length, max upload size, and max STT duration caps
+  - Ready-to-use `docker-compose.yml` (Gunicorn 1 worker × 4 threads + memory cap) and `/health` endpoint
 
-## Installation and Running
+- **UI**:
+  - Zero external CDN dependencies, Chinese/English toggle, and dark mode
+
+---
+
+## Installation & Deployment
 
 ### Prerequisites
 
-- **FFmpeg**: Used for audio processing and format conversion. The code will automatically detect and attempt to install it (for Linux, macOS, Windows).
-- **Vosk Model**: Used for the STT functionality. You need to manually download `vosk-model-small-cn-0.22.zip` and extract it to the `vosk-model-small-cn-0.22` folder in the root directory of the project.
-  - Download address: `https://alphacephei.com/vosk/models/vosk-model-small-cn-0.22.zip`
+- **FFmpeg**: Used for audio conversion and lossless concatenation (auto-detected locally; bundled in Docker).
+- **Vosk Offline Model**: Required for STT. Download `vosk-model-small-cn-0.22.zip` and extract it to `vosk-model-small-cn-0.22/` in the project root (TTS still works without it):
+  - Download: `https://alphacephei.com/vosk/models/vosk-model-small-cn-0.22.zip`
 
 ### Running Locally
 
-1. Clone the repository:
-   ```sh
-   git clone https://github.com/shuo0261/edge-tts-web-interface.git
-   ```
-2. Navigate to the project directory:
-   ```sh
-   cd edge-tts-web-interface
-   ```
-3. Install dependencies:
-   ```sh
-   python -m pip install --upgrade pip
-   pip install -r requirements.txt --no-cache-dir
-   ```
-4. Download and extract the Vosk model to the `vosk-model-small-cn-0.22` folder.
-5. Run the application:
-   ```sh
-   python app.py
-   ```
-6. Access `http://localhost:2024` in your browser.
+```sh
+git clone https://github.com/shuo0261/edge-tts-web-interface.git
+cd edge-tts-web-interface
+pip install -r requirements.txt --no-cache-dir
+python app.py
+```
 
-### Docker Deployment
+Open `http://127.0.0.1:2024` in your browser.
 
-1. Clone the repository:
-   ```sh
-   git clone https://github.com/shuo0261/edge-tts-web-interface.git
-   ```
-2. Navigate to the project directory:
-   ```sh
-   cd edge-tts-web-interface
-   ```
-3. Build the Docker image:
-   ```dockerfile
-   docker build -t edge-tts-web .
-   ```
-4. Run the Docker container:
-   ```dockerfile
-   docker run -d -p 2024:2024 --name edge-tts-web edge-tts-web
-   ```
-5. Access `http://localhost:2024` in your browser.
+### Docker Compose Deployment (Recommended for 2H2G)
 
-**Note**: If you want to save the generated audio files to the host machine, you can use volume mounting:
-   ```dockerfile
-   docker run -d -p 2024:2024 -v /path/on/host:/app/tts --name edge-tts-web edge-tts-web
+1. Clone the repo and extract `vosk-model-small-cn-0.22` into the project root.
+2. Adjust environment variables in [docker-compose.yml](docker-compose.yml) if needed (e.g. set `API_TOKEN`).
+3. Build and start:
+   ```sh
+   docker compose up -d --build
    ```
-   Replace `/path/on/host` with the path on your host machine where you want to save the files.
+4. Verify health:
+   ```sh
+   docker compose ps
+   curl http://127.0.0.1:2024/health
+   ```
+
+> **Note**: [docker-compose.yml](docker-compose.yml) binds to `127.0.0.1:2024` by default for use behind Nginx/Caddy, caps container memory at `1500m`, and runs Gunicorn with 1 worker × 4 threads so the Vosk model is only loaded once in memory. Change ports to `"2024:2024"` if exposing directly.
+
+### Reverse Proxy & HTTPS Templates
+
+> Browser microphone recording (`MediaRecorder`) **requires HTTPS** on non-localhost domains. Use Caddy (automatic HTTPS) or Nginx.
+
+#### Option 1: Caddy (Recommended — Automatic HTTPS)
+
+Edit `/etc/caddy/Caddyfile`:
+
+```caddyfile
+voice.example.com {
+    encode gzip zstd
+    reverse_proxy 127.0.0.1:2024 {
+        header_up X-Forwarded-For {remote_host}
+        header_up X-Forwarded-Proto {scheme}
+    }
+}
+```
+
+Reload: `sudo systemctl reload caddy`.
+
+#### Option 2: Nginx
+
+Edit `/etc/nginx/conf.d/edge-tts.conf`:
+
+```nginx
+server {
+    listen 80;
+    server_name voice.example.com;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl http2;
+    server_name voice.example.com;
+
+    ssl_certificate     /etc/letsencrypt/live/voice.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/voice.example.com/privkey.pem;
+
+    # Slightly larger than MAX_UPLOAD_MB (default 10MB)
+    client_max_body_size 12m;
+
+    location / {
+        proxy_pass http://127.0.0.1:2024;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        # Prevent timeouts during long synthesis or transcription
+        proxy_connect_timeout 30s;
+        proxy_read_timeout 120s;
+        proxy_send_timeout 120s;
+    }
+}
+```
+
+Test and reload: `sudo nginx -t && sudo systemctl reload nginx`.
+
+---
+
+## Environment Variables (2H2G Tuning)
+
+| Variable | Default | Description |
+|---|---|---|
+| `MAX_TTS_CHARS` | `3000` | Max characters per TTS request |
+| `MAX_UPLOAD_MB` | `10` | Max upload size for STT (MB) |
+| `MAX_STT_SECONDS` | `300` | Max audio duration for STT (seconds) |
+| `MAX_SCRIPT_SEGMENTS` | `30` | Max segments in multi-speaker/pause scripts |
+| `FILE_TTL_SECONDS` | `1800` | TTL for generated files before auto-cleanup (seconds) |
+| `RATE_LIMIT_PER_MIN` | `20` | Max requests per minute per IP (`0` disables) |
+| `STT_MAX_CONCURRENCY` | `1` | Max concurrent STT jobs (keep `1` on 2H2G) |
+| `TTS_MAX_CONCURRENCY` | `4` | Max concurrent TTS jobs |
+| `API_TOKEN` | empty | Optional Bearer token protecting `/v1/audio/speech` |
+
+---
 
 ## Usage
 
-### API Interface Requests
+### Multi-Speaker Dialogue & Pauses
 
-#### `/api/tts` - Text-to-Speech
-- **Method**: POST
-- **Request Format**: JSON
-- **Example**:
-  ```json
-  {
-      "text": "Hello, world",
-      "file_name": "test",
-      "voice": "amy",
-      "output_format": "mp3"
-  }
-  ```
-- **Parameter Explanation**:
-  - `text` (Required): The text to be converted
-  - `file_name` (Optional): The output file name without extension (default is `test`)
-  - `voice` (Optional): The type of voice (default is `xiaoxiao`, see the supported voices list below)
-  - `output_format` (Optional): The output audio format, `mp3` or `wav` (default is `mp3`)
-  - `rate` (Optional): Speech rate, e.g. `+10%`, `-20%`
-  - `pitch` (Optional): Pitch, e.g. `+5Hz`, `-10Hz`
-  - `volume` (Optional): Volume, e.g. `+20%`, `-10%`
-  - `ssml` (Optional): SSML text; takes precedence over `text` (tags are stripped, only the text is kept)
-  - `generate_subtitles` (Optional): Whether to also generate SRT subtitles, `true` / `false` (default is `false`); timings are aligned with the actual audio
-- **Return Format**:
-  - Success:
-    ```json
-    {
-        "result": "success",
-        "file_url": "http://localhost:2024/download/test.mp3",
-        "srt_url": "http://localhost:2024/download/test.srt"
-    }
-    ```
-  - Failure:
-    ```json
-    {
-        "result": "error",
-        "message": "Error message"
-    }
-    ```
+Use `[voice]` tags and `[pause:Xs]` (or `[停顿Xs]`) in the text input:
 
-#### `/stt` - Speech-to-Text
-- **Method**: POST
-- **Request Format**: multipart/form-data, with the uploaded field named `audio_file`
-- **Requirement**: The audio file must be in mono 16kHz WAV format (other formats will be automatically converted)
-- **Return Format**:
-  - Success:
-    ```json
-    {
-        "result": "success",
-        "transcription": "Transcribed text",
-        "console": "Log content"
-    }
-    ```
-  - Failure:
-    ```json
-    {
-        "result": "error",
-        "message": "Error message",
-        "console": "Log content"
-    }
-    ```
+```text
+[xiaoxiao] Welcome to MOML Voice! [pause:0.8s]
+[yunxi] You can mix multiple speakers and pauses effortlessly.
+```
 
-### Web Usage
+### API Endpoints
 
-1. **Text-to-Speech**:
-   - Enter the text to be converted in the text box (supports uploading `.txt` files)
-   - Select the voice (such as `xiaoxiao`)
-   - Enter the file name (without the extension)
-   - Optional: Adjust the speaking rate (`rate`), pitch (`pitch`), volume (`volume`), or enter SSML
-   - Optional: Check the box to generate subtitles (SRT)
-   - Click the "Generate Speech" button
-   - After generation is complete, you can play or download the audio file
+#### 1. `POST /api/tts`
+```json
+{
+    "text": "Hello, world",
+    "file_name": "test",
+    "voice": "amy",
+    "output_format": "mp3",
+    "rate": "+0%",
+    "pitch": "+0Hz",
+    "volume": "+0%",
+    "generate_subtitles": true
+}
+```
+- `voice` accepts any short ID below, Chinese alias, or full Edge `ShortName` (e.g. `en-US-JennyNeural`, `zh-CN-XiaoxiaoNeural`).
 
-2. **Speech-to-Text**:
-   - Upload the audio file to the `/stt` page
-   - Wait for the processing to complete and view the conversion result
+#### 2. `POST /v1/audio/speech` (OpenAI-Compatible)
+- Send `Authorization: Bearer <API_TOKEN>` if `API_TOKEN` is configured.
+```json
+{
+    "model": "tts-1",
+    "input": "Hello from free Edge TTS",
+    "voice": "alloy",
+    "response_format": "mp3",
+    "speed": 1.0
+}
+```
+- Maps OpenAI voices (`alloy`/`echo`/`fable`/`onyx`/`nova`/`shimmer`) and also accepts any Edge voice ID or `ShortName`.
 
-### List of Supported Voices
-| ID         | Voice Name                  | Language       |
-|------------|-----------------------------|----------------|
-| xiaoxiao   | zh-CN-XiaoxiaoNeural        | Chinese (Mandarin) |
-| xiaoyi     | zh-CN-XiaoyiNeural          | Chinese (Mandarin) |
-| yunjian    | zh-CN-YunjianNeural         | Chinese (Mandarin) |
-| yunxi      | zh-CN-YunxiNeural           | Chinese (Mandarin) |
-| yunxia     | zh-CN-YunxiaNeural          | Chinese (Mandarin) |
-| yunyang    | zh-CN-YunyangNeural         | Chinese (Mandarin) |
-| xiaobei    | zh-CN-liaoning-XiaobeiNeural | Chinese (Liaoning dialect) |
-| xiaoni     | zh-CN-shaanxi-XiaoniNeural   | Chinese (Shaanxi dialect) |
-| hiugaai    | zh-HK-HiuGaaiNeural         | Chinese (Cantonese) |
-| hiumaan    | zh-HK-HiuMaanNeural         | Chinese (Cantonese) |
-| wanlung    | zh-HK-WanLungNeural         | Chinese (Cantonese) |
-| hsiaochen  | zh-TW-HsiaoChenNeural       | Chinese (Taiwanese) |
-| hsioayu    | zh-TW-HsiaoYuNeural         | Chinese (Taiwanese) |
-| yunjhe     | zh-TW-YunJheNeural          | Chinese (Taiwanese) |
-| amy        | en-US-AmyNeural             | English        |
-| nanami     | ja-JP-NanamiNeural          | Japanese       |
-| luna       | es-ES-LunaNeural            | Spanish        |
+#### 3. `POST /stt`
+- `multipart/form-data` with field `audio_file` (`wav / mp3 / m4a / ogg / webm / flac`).
+- Returns `transcription` and `srt_content`.
 
-### Switching between Chinese and English
-- Click the language switch button in the upper right corner (Chinese or English icon) to switch the page language.
+#### 4. `GET /api/voices` & `GET /health`
+- `/api/voices`: Returns all available Edge voices (cached for 24h).
+- `/health`: Returns service health, FFmpeg/Vosk readiness, and active limits.
 
-### Dark Mode
-- Click the theme switch button in the upper right corner (sun or moon icon) to switch between dark and light modes.
+### Curated Featured Voices (300+ total available in the UI filter)
 
-## Dependencies
+| ID | Voice Name | Language |
+|---|---|---|
+| xiaoxiao | zh-CN-XiaoxiaoNeural | Chinese (Mandarin · F) |
+| xiaoyi | zh-CN-XiaoyiNeural | Chinese (Mandarin · F) |
+| yunjian | zh-CN-YunjianNeural | Chinese (Mandarin · M) |
+| yunxi | zh-CN-YunxiNeural | Chinese (Mandarin · M) |
+| yunxia | zh-CN-YunxiaNeural | Chinese (Mandarin · M) |
+| yunyang | zh-CN-YunyangNeural | Chinese (Mandarin · M) |
+| xiaobei | zh-CN-liaoning-XiaobeiNeural | Chinese (Liaoning · F) |
+| xiaoni | zh-CN-shaanxi-XiaoniNeural | Chinese (Shaanxi · F) |
+| hiugaai | zh-HK-HiuGaaiNeural | Chinese (Cantonese · F) |
+| hiumaan | zh-HK-HiuMaanNeural | Chinese (Cantonese · F) |
+| wanlung | zh-HK-WanLungNeural | Chinese (Cantonese · M) |
+| hsiaochen | zh-TW-HsiaoChenNeural | Chinese (Taiwan · F) |
+| hsioayu | zh-TW-HsiaoYuNeural | Chinese (Taiwan · F) |
+| yunjhe | zh-TW-YunJheNeural | Chinese (Taiwan · M) |
+| amy | en-US-AriaNeural | English (US · F) |
+| nanami | ja-JP-NanamiNeural | Japanese (F) |
+| luna | es-ES-ElviraNeural | Spanish (F) |
 
-- Flask
-- edge-tts
-- FFmpeg
-- vosk
-- werkzeug
-- requests
+---
 
-## Contribution
+## Contribution & License
 
-You are welcome to submit issues and pull requests. For major changes, please open an issue to discuss what you want to change first.
-
-## License
-
-This project is licensed under the MIT license - for details, please see the [LICENSE](LICENSE) file. 
+Issues and pull requests are welcome. Licensed under the MIT License — see [LICENSE](LICENSE).

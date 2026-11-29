@@ -1,0 +1,30 @@
+services:
+  edge-tts-web:
+    build: .
+    container_name: edge-tts-web
+    restart: unless-stopped
+    # 配合 Nginx/Caddy 反向代理时建议仅监听本机回环；若直接通过 IP:2024 访问，改为 "2024:2024"
+    ports:
+      - "127.0.0.1:2024:2024"
+    # 2H2G 服务器资源保护上限，避免影响宿主机与反向代理
+    mem_limit: 1500m
+    cpus: 1.8
+    environment:
+      MAX_TTS_CHARS: "3000"
+      MAX_UPLOAD_MB: "10"
+      MAX_STT_SECONDS: "300"
+      FILE_TTL_SECONDS: "1800"
+      RATE_LIMIT_PER_MIN: "20"
+      STT_MAX_CONCURRENCY: "1"
+      TTS_MAX_CONCURRENCY: "4"
+      # 设置后 /v1/audio/speech 需要携带 Authorization: Bearer <API_TOKEN>
+      API_TOKEN: ""
+    volumes:
+      - ./vosk-model-small-cn-0.22:/app/vosk-model-small-cn-0.22:ro
+      - ./tts:/app/tts
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:2024/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
