@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title data-i18n="metaTitle">文字转语音 & 语音转文字工具</title>
     <link rel="shortcut icon" type="image/x-icon" href="../static/favicon.ico">
-    <link href="./static/css/bootstrap-lite.css?v=20261129c" rel="stylesheet">
-    <link href="./static/css/icons.css?v=20261129c" rel="stylesheet">
-    <link href="./static/css/script.css?v=20261129c" rel="stylesheet">
+    <link href="./static/css/bootstrap-lite.css?v=20261130" rel="stylesheet">
+    <link href="./static/css/icons.css?v=20261130" rel="stylesheet">
+    <link href="./static/css/script.css?v=20261130" rel="stylesheet">
 </head>
-<body data-max-chars="{{ max_tts_chars }}" data-max-upload-mb="{{ max_upload_mb }}">
+<body data-max-chars="{{ max_tts_chars }}" data-max-upload-mb="{{ max_upload_mb }}" data-ttl-minutes="{{ file_ttl_minutes }}">
     <nav class="navbar navbar-expand fixed-top app-nav">
         <div class="container">
             <a class="navbar-brand" href="#">MOML Voice</a>
@@ -35,6 +35,16 @@
                     <h1 class="page-title mb-1" data-i18n="title">语音与文字转换工具</h1>
                     <p class="page-subtitle mb-0" data-i18n="subtitle">输入文字生成语音（支持多角色与停顿），也可以上传或录音转写文本。</p>
                 </section>
+
+                <div class="privacy-notice mb-4" id="privacy-notice" role="status">
+                    <div class="privacy-notice-body">
+                        <span id="privacy-notice-text">提示：生成的音频和字幕会短暂保存在服务器临时目录（约 {{ file_ttl_minutes }} 分钟后自动清理，仅用于在线试听与下载；语音转文字上传的文件在转写完成后立即删除，本站不使用数据库留存任何文本）。如有隐私顾虑，欢迎前往</span>
+                        <a href="https://github.com/shuo0261/edge-tts-web-interface" target="_blank" rel="noopener noreferrer" class="privacy-notice-link" data-i18n="privacyRepoLink">GitHub 仓库自行部署</a><span data-i18n="privacyNoticeEnd">。</span>
+                    </div>
+                    <button type="button" class="player-close" onclick="dismissPrivacyNotice()" data-i18n-title="closeNotice" aria-label="Close">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
 
                 <section class="main-card">
                     <div class="card-header app-tabs">
@@ -294,7 +304,7 @@
 
     <audio id="voice-sample-audio" class="d-none"></audio>
 
-    <script src="./static/js/bootstrap-lite.js?v=20261129c"></script>
-    <script src="./static/js/script.js?v=20261129c"></script>
+    <script src="./static/js/bootstrap-lite.js?v=20261130"></script>
+    <script src="./static/js/script.js?v=20261130"></script>
 </body>
 </html>

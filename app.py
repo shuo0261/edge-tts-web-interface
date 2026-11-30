@@ -1015,6 +1015,7 @@ def index():
         voiceChoices=voiceChoices,
         max_tts_chars=MAX_TTS_CHARS,
         max_upload_mb=MAX_UPLOAD_MB,
+        file_ttl_minutes=max(1, FILE_TTL_SECONDS // 60),
     )
 
 

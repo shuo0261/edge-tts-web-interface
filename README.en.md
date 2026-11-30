@@ -1,10 +1,22 @@
 # Edge TTS Web Interface (MOML Voice)
 
-**[中文](README.md)** | **[English](README.en.md)**
+**[中文](README.md)** | **[English](README.en.md)** | **[Live Demo](https://tts.lp0.cc)**
 
 ---
 
 A free, open-source, self-hosted Flask web workspace combining Microsoft Edge Text-to-Speech (TTS) and offline Vosk Speech-to-Text (STT). Engineered specifically to run reliably on low-resource **2 vCPU / 2 GB RAM (2H2G)** servers with zero external CDN dependencies.
+
+## Data Retention & Privacy
+
+- **Temporary Storage & Automatic Cleanup**:
+  - This project **does not use a database** and does not permanently store any user text or history (the Web UI history is stored strictly in your own browser's `localStorage`).
+  - Generated TTS audio and subtitle files are briefly stored in a **temporary directory on the server** and are automatically deleted by a background cleanup worker (runs every 5 minutes, default retention **30 minutes**, configurable via `FILE_TTL_SECONDS`).
+  - Audio uploaded or recorded for STT is **deleted immediately** after transcription finishes.
+- **Why are generated files stored temporarily?**
+  1. **Online playback & downloading**: Browser `<audio>` playback (including seeking) and downloading the generated audio/SRT files require serving the file via a temporary URL;
+  2. **Multi-user isolation**: Each task uses an isolated UUID filename so concurrent users never overwrite each other's output;
+  3. **Low-spec disk safety & privacy**: Keeps disk usage bounded on 2H2G servers while minimizing data retention.
+- **Self-Hosting Recommendation**: If you have any privacy concerns regarding sensitive text or audio, you are welcome to clone this [GitHub repository](https://github.com/shuo0261/edge-tts-web-interface) and run it locally or deploy your own private instance (one-command Docker Compose supported).
 
 ## Features
 

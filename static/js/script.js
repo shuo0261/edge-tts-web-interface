@@ -7,6 +7,10 @@ const translations = {
         eyebrow: '免费在线语音工作台',
         title: '语音与文字转换工具',
         subtitle: '输入文字生成语音（支持多角色与停顿），也可以上传或录音转写文本。',
+        privacyNoticeText: '提示：生成的音频和字幕会短暂保存在服务器临时目录（约 {ttl} 分钟后自动清理，仅用于在线试听与下载；语音转文字上传的文件在转写完成后立即删除，本站不使用数据库留存任何文本）。如有隐私顾虑，欢迎前往 ',
+        privacyRepoLink: 'GitHub 仓库自行部署',
+        privacyNoticeEnd: '。',
+        closeNotice: '关闭提示',
         tabTTS: '文字转语音',
         tabSTT: '语音转文字',
         labelInput: '输入文本',
@@ -76,6 +80,10 @@ const translations = {
         eyebrow: 'Free online voice workspace',
         title: 'Voice & Text Converter',
         subtitle: 'Generate speech from text (supports multi-speaker & pauses), or upload / record audio to transcribe.',
+        privacyNoticeText: 'Notice: Generated audio and subtitles are temporarily stored on the server for online playback and download, and are automatically deleted after ~{ttl} min (uploaded STT files are deleted immediately after transcription; no database is used). If you have privacy concerns, you can self-host from our ',
+        privacyRepoLink: 'GitHub repository',
+        privacyNoticeEnd: '.',
+        closeNotice: 'Dismiss notice',
         tabTTS: 'Text to Speech',
         tabSTT: 'Speech to Text',
         labelInput: 'Input Text',
@@ -203,6 +211,12 @@ function updateLanguage(lang) {
 
     renderLocalHistory();
     updateCharCount();
+
+    const privacyTextEl = document.getElementById('privacy-notice-text');
+    if (privacyTextEl && pack.privacyNoticeText) {
+        const ttl = document.body.dataset.ttlMinutes || '30';
+        privacyTextEl.textContent = pack.privacyNoticeText.replace('{ttl}', ttl);
+    }
 
     const consoleDiv = document.getElementById('console');
     if (consoleDiv && /^\[(System|系统)\]/.test(consoleDiv.innerText.trim())) {
@@ -541,10 +555,20 @@ function clearLocalHistory() {
     renderLocalHistory();
 }
 
+function dismissPrivacyNotice() {
+    const el = document.getElementById('privacy-notice');
+    if (el) el.style.display = 'none';
+    sessionStorage.setItem('moml_privacy_notice_dismissed', '1');
+}
+
 /* ==========================================================================
    DOM Init
    ========================================================================== */
 document.addEventListener('DOMContentLoaded', function () {
+    if (sessionStorage.getItem('moml_privacy_notice_dismissed') === '1') {
+        const noticeEl = document.getElementById('privacy-notice');
+        if (noticeEl) noticeEl.style.display = 'none';
+    }
     const themeBtn = document.getElementById('theme-toggle');
     const langBtn = document.getElementById('lang-toggle');
 

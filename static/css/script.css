@@ -139,6 +139,35 @@ body {
     font-size: 0.92rem;
 }
 
+.privacy-notice {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.7rem 0.9rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background-color: var(--surface);
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    line-height: 1.55;
+}
+
+.privacy-notice-body {
+    flex: 1 1 auto;
+}
+
+.privacy-notice-link {
+    color: var(--text);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    font-weight: 500;
+}
+
+.privacy-notice-link:hover {
+    opacity: 0.8;
+}
+
 /* ==========================================================================
    Main card & tabs
    ========================================================================== */
